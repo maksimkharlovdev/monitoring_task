@@ -1,0 +1,11 @@
+groups:
+  - name: credit_quality
+    rules:
+      - alert: CreditF1Drop
+        expr: credit_f1{job="credit"} < 0.9 * credit_reference_f1{job="credit"}
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'F1 класса bad снизился более чем на 10% от эталона'
+          description: 'Текущий F1 равен {{ $value | printf "%.4f" }}. Проверьте долю класса bad и точность прогнозов.'

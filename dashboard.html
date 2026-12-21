@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кредитный риск — CatBoost</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f0f5fa; color: #142d46; font: 18px/1.45 Arial, sans-serif }
+  main { max-width: 1160px; margin: auto; padding: 28px }
+  header, nav { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 20px }
+  a { color: #005da1; text-underline-offset: 4px }
+  h1 { font-size: 32px; margin: 0 }
+  h2 { font-size: 26px; margin: 0 0 6px }
+  p { color: #455e72; margin: 0 0 24px }
+  section { background: white; margin-top: 24px; padding: 28px 32px; overflow-x: auto }
+  table { border-collapse: collapse; width: 100%; font-size: 20px; font-variant-numeric: tabular-nums }
+  th, td { padding: 12px; text-align: right; white-space: nowrap }
+  th:first-child, td:first-child { text-align: left }
+  thead { color: white; background: #075997; font-size: 17px }
+  tbody tr { border-bottom: 1px solid #d6e0e9 }
+  tbody tr:nth-child(even) { background: #eff7ff }
+  td:last-child { font-weight: bold; color: #005da1 }
+  small { display: block; font-size: 17px; margin-top: 20px; color: #455e72 }
+  #active { margin-top: 14px; color: #075997 }
+  @media(max-width: 650px) { main,section { padding: 15px } }
+</style>
+<main>
+  <header>
+    <h1>Кредитный риск</h1>
+    <nav>
+      <a href="/evidently">Отчёт Evidently</a>
+      <a href="/metrics">Метрики</a>
+      <a href="http://127.0.0.1:9090/alerts">Алерты Prometheus</a>
+    </nav>
+  </header>
+  <div id="active" aria-live="polite"></div>
+  <section id="samples">
+    <h2>Данные для мониторинга</h2>
+    <p id="training"></p>
+    <table>
+      <thead><tr><th>Выборка</th><th>Заявки</th><th>Средний возраст</th><th>Класс good</th><th>Класс bad</th><th>Доля bad</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <small>В текущей выборке к возрасту каждого заёмщика прибавили 5 лет. Долю bad изменили отбором заявок.</small>
+  </section>
+  <section id="scores">
+    <h2>Качество прогнозов CatBoost</h2>
+    <p>Положительный класс bad означает высокий кредитный риск.</p>
+    <table>
+      <thead><tr><th>Выборка</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <small id="change"></small>
+  </section>
+  <section id="groups">
+    <h2>Сравнение прогнозов по полу</h2>
+    <p>TPR показывает, какую долю заявок класса bad выявила модель. FPR измеряет долю ложных тревог среди good.</p>
+    <table>
+      <thead><tr><th>Выборка</th><th>Группа</th><th>Заявки</th><th>Класс bad</th><th>Прогноз bad</th><th>TPR</th><th>FPR</th><th>F1</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <small>«Прогноз bad» показывает долю заявок в группе, которым модель присвоила высокий риск.</small>
+  </section>
+  <section id="gaps">
+    <h2>Абсолютные различия между группами</h2>
+    <p>Все значения в процентных пунктах. Чем ближе разрыв к нулю, тем ближе показатели двух групп.</p>
+    <table>
+      <thead><tr><th>Выборка</th><th>Прогноз bad</th><th>TPR</th><th>FPR</th><th>Equalized odds</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <small>Для equalized odds берём больший из двух разрывов по TPR и FPR.</small>
+  </section>
+</main>
+<script>
+  const names = {reference: 'Эталонная', current: 'Текущая'};
+  const number = (x, digits = 3) => x.toFixed(digits).replace('.', ',');
+  const percent = x => number(100 * x, 1) + '%';
+  function addRow(id, values) {
+    const row = document.querySelector('#' + id + ' tbody').insertRow();
+    for (const value of values) row.insertCell().textContent = value;
+  }
+  async function display() {
+    const data = await (await fetch('/results')).json();
+    document.querySelector('#active').textContent =
+      'Экспорт в Prometheus при загрузке страницы: ' + names[data.active].toLowerCase() +
+      ' выборка, F1 = ' + number(data[data.active].f1, 4);
+    document.querySelector('#training').textContent =
+      'OpenML credit-g, 1 000 записей. Для обучения CatBoost использовали ' + data.train +
+      ' заявок и ' + data.features + ' признаков.';
+    for (const [key, name] of Object.entries(names)) {
+      const row = data[key];
+      addRow('samples', [name, row.n, number(row.mean_age, 1), row.n - row.bad, row.bad, percent(row.bad / row.n)]);
+      addRow('scores', [name, row.tp, row.fp, row.fn, row.tn, percent(row.precision), percent(row.recall), number(row.f1, 4)]);
+      for (const [sex, group] of Object.entries(row.groups)) {
+        addRow('groups', [name, sex === 'female' ? 'Женщины' : 'Мужчины', group.n, group.bad,
+          percent(group.selection_rate), percent(group.recall), percent(group.fpr), number(group.f1)]);
+      }
+      const gaps = row.gaps;
+      addRow('gaps', [name, ...[gaps.selection_rate, gaps.recall, gaps.fpr, gaps.equalized_odds].map(x => number(x * 100, 2))]);
+    }
+    const change = data.current.f1 / data.reference.f1 - 1;
+    document.querySelector('#change').textContent =
+      'Изменение F1 относительно эталона: ' + percent(change) + '. Порог оповещения: F1 ниже ' +
+      number(0.9 * data.reference.f1, 4) + ' в течение 15 секунд.';
+  }
+  display().catch(() => document.querySelector('#active').textContent = 'Ошибка загрузки результатов. Проверьте /results.');
+</script>
+</html>

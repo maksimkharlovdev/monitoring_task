@@ -1,0 +1,30 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 5s
+tests:
+  - name: reference, transient drop, sustained drop, recovery
+    interval: 5s
+    input_series:
+      - series: 'credit_reference_f1{job="credit"}'
+        values: '0.5531914893617021+0x9'
+      - series: 'credit_f1{job="credit"}'
+        values: '0.5532 0.4483 0.5532 0.4483 0.4483 0.4483 0.4483 0.5532'
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: CreditF1Drop
+        exp_alerts: []
+      - eval_time: 25s
+        alertname: CreditF1Drop
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: CreditF1Drop
+        exp_alerts:
+          - exp_labels:
+              job: credit
+              severity: warning
+            exp_annotations:
+              summary: F1 класса bad снизился более чем на 10% от эталона
+              description: Текущий F1 равен 0.4483. Проверьте долю класса bad и точность прогнозов.
+      - eval_time: 35s
+        alertname: CreditF1Drop
+        exp_alerts: []
