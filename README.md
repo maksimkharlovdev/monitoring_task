@@ -2,7 +2,7 @@
 
 CatBoost классифицирует заявки из credit-g. Положительный класс `bad` означает высокий риск. В эксперименте доля `bad` снизилась с 30% до 10%, а возраст каждого заёмщика в текущей выборке вырос на 5 лет. Evidently обнаружил оба изменения. F1 снизился с **0,5532 до 0,4483** (на 19,0% относительно эталона). Prometheus зарегистрировал падение и активировал правило `CreditF1Drop`.
 
-[Отчёт Evidently](reports/evidently.html) можно открыть локально в браузере. В репозитории есть [расчёты](reports/metrics.json), [модель](reports/model.cbm), [эталонные](reports/reference.csv) и [текущие прогнозы](reports/current.csv). В CSV поле `source_index` указывает номер исходной записи с нуля.
+ [расчёты](reports/metrics.json), [модель](reports/model.cbm), [эталонные](reports/reference.csv) и [текущие прогнозы](reports/current.csv). В CSV поле `source_index` указывает номер исходной записи с нуля.
 
 ![Срабатывание правила в Prometheus](screenshots/report.png)
 
